@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: proofchain
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn run:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60
+    healthCheckPath: /healthz
+    disk:
+      name: proofchain-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: PROOFCHAIN_SECRET_KEY
+        generateValue: true
+      - key: PROOFCHAIN_DATABASE_PATH
+        value: /var/data/proofchain.db
+      - key: PROOFCHAIN_SESSION_COOKIE_SECURE
+        value: "1"
+      - key: PROOFCHAIN_TRUST_PROXY
+        value: "1"

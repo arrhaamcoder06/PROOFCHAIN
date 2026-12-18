@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Certificate {{ result.certificate_id }}{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-2 no-print" style="max-width:1020px;margin:0 auto 16px;">
+  <a class="btn btn-secondary btn-sm" href="{{ url_for('main.verify_page', cert_id=result.certificate_id) }}">← Verification Details</a>
+  <div class="flex-gap">
+    <span class="badge badge-{{ result.status }}">
+      <span class="badge-dot"></span>{{ result.status.replace('_', ' ') }}
+    </span>
+    <button class="btn btn-secondary btn-sm" type="button" data-copy="{{ result.links.verify_url }}">Copy Verify Link</button>
+    <button class="btn btn-primary btn-sm" type="button" onclick="window.print()">Print / Save PDF</button>
+  </div>
+</div>
+
+<div class="pc-cert-print-wrap">
+  <article class="pc-cert" aria-label="Certificate of Achievement for {{ result.certificate.recipient_name }}">
+    <div class="pc-cert-border-outer">
+      <div class="pc-cert-border-inner">
+        <!-- Subtle geometric corner ornaments -->
+        <svg class="pc-corner pc-corner-tl" viewBox="0 0 60 60" aria-hidden="true">
+          <path d="M2 58V14L14 2H58" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M9 58V17L17 9H58" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.65"/>
+          <polygon points="10,10 15,15 10,20 5,15" fill="currentColor" opacity="0.8"/>
+        </svg>
+        <svg class="pc-corner pc-corner-tr" viewBox="0 0 60 60" aria-hidden="true">
+          <path d="M2 58V14L14 2H58" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M9 58V17L17 9H58" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.65"/>
+          <polygon points="10,10 15,15 10,20 5,15" fill="currentColor" opacity="0.8"/>
+        </svg>
+        <svg class="pc-corner pc-corner-bl" viewBox="0 0 60 60" aria-hidden="true">
+          <path d="M2 58V14L14 2H58" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M9 58V17L17 9H58" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.65"/>
+          <polygon points="10,10 15,15 10,20 5,15" fill="currentColor" opacity="0.8"/>
+        </svg>
+        <svg class="pc-corner pc-corner-br" viewBox="0 0 60 60" aria-hidden="true">
+          <path d="M2 58V14L14 2H58" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M9 58V17L17 9H58" fill="none" stroke="currentColor" stroke-width="0.9" opacity="0.65"/>
+          <polygon points="10,10 15,15 10,20 5,15" fill="currentColor" opacity="0.8"/>
+        </svg>
+
+        {% if result.status == 'revoked' %}
+          <div class="pc-status-watermark pc-status-revoked" aria-label="Revoked certificate">REVOKED</div>
+        {% elif result.status == 'modified' %}
+          <div class="pc-status-watermark pc-status-modified" aria-label="Modified certificate">MODIFIED — INVALID</div>
+        {% endif %}
+
+        <!-- Header: Organization & emblem -->
+        <header class="pc-cert-header">
+          <div class="pc-crest" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <path d="M20 3L34 8.5V19.5C34 28 28 34.3 20 37C12 34.3 6 28 6 19.5V8.5L20 3Z" stroke="#0f213d" stroke-width="1.8" fill="#faf7ef"/>
+              <path d="M20 6.5L30.5 10.6V19.4C30.5 25.9 25.9 31.1 20 33.4C14.1 31.1 9.5 25.9 9.5 19.4V10.6L20 6.5Z" stroke="#b89347" stroke-width="1.1"/>
+              <path d="M14.5 20L18.2 23.7L25.8 16.1" stroke="#0f213d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <div class="pc-org-name">{{ result.certificate.issuing_org }}</div>
+          <h1 class="pc-cert-heading">CERTIFICATE OF ACHIEVEMENT</h1>
+          <div class="pc-divider" aria-hidden="true">
+            <span></span>
+            <svg viewBox="0 0 16 16"><polygon points="8,1 15,8 8,15 1,8" fill="#b89347"/></svg>
+            <span></span>
+          </div>
+        </header>
+
+        <!-- Main body: Recipient & Achievement -->
+        <section class="pc-cert-body">
+          <p class="pc-presented-text">This certificate is proudly presented to</p>
+          <div class="pc-recipient">{{ result.certificate.recipient_name }}</div>
+          <div class="pc-recipient-rule" aria-hidden="true"></div>
+          <p class="pc-completion-text">for successfully completing</p>
+          <div class="pc-course">{{ result.certificate.course_title }}</div>
+        </section>
+
+        <!-- Bottom metadata & QR verification bar -->
+        <footer class="pc-cert-bottom">
+          <div class="pc-meta-col pc-meta-left">
+            <div class="pc-meta-block">
+              <div class="pc-meta-value">{{ result.certificate.issue_date }}</div>
+              <div class="pc-meta-rule"></div>
+              <div class="pc-meta-label">Issue Date</div>
+            </div>
+            <div class="pc-meta-block">
+              <div class="pc-meta-value">{{ result.certificate.issuer_username }}</div>
+              <div class="pc-meta-rule"></div>
+              <div class="pc-meta-label">Authorized Issuer</div>
+            </div>
+          </div>
+
+          <div class="pc-meta-col pc-meta-center">
+            <div class="pc-id-badge">
+              <div class="pc-meta-label">Certificate ID</div>
+              <div class="pc-cert-id">{{ result.certificate.certificate_id }}</div>
+              <div class="pc-ledger-ref">Ledger Record #{{ result.certificate.chain_index }}</div>
+            </div>
+          </div>
+
+          <div class="pc-meta-col pc-meta-right">
+            <div class="pc-qr-frame">
+              <img src="{{ result.links.qr_url }}" alt="QR code to verify {{ result.certificate_id }}">
+              <div class="pc-qr-caption">Scan to Verify</div>
+            </div>
+          </div>
+        </footer>
+
+        <!-- Bottom verification strip -->
+        <div class="pc-cert-footer-note">
+          <span>Digitally verifiable with ProofChain</span>
+          <span class="pc-footer-sep">•</span>
+          <span class="pc-digest" title="SHA-256 Record Digest">SHA-256: {{ result.certificate.record_hash }}</span>
+        </div>
+      </div>
+    </div>
+  </article>
+</div>
+
+{% if result.status == 'modified' %}
+  <div class="alert alert-error mt-2 no-print" style="max-width:1020px;margin:16px auto 0;">
+    <strong>Warning:</strong> {{ result.message }}
+  </div>
+{% elif result.status == 'revoked' and result.revocation %}
+  <div class="alert alert-warning mt-2 no-print" style="max-width:1020px;margin:16px auto 0;">
+    <strong>Revoked:</strong> {{ result.revocation.reason }} ({{ result.revocation.revoked_at }})
+  </div>
+{% endif %}
+{% endblock %}

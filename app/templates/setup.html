@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}First-Time Issuer Setup{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <section class="card">
+    <span class="eyebrow mb-2">One-Time Setup</span>
+    <h1 class="card-title" style="font-size:1.4rem;">Create Authorized Issuer</h1>
+    <p class="card-subtitle mb-3">
+      No issuer account exists yet. Create your administrator account below. No default passwords are stored in source code.
+    </p>
+
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-group">
+        <label class="form-label" for="username">Username</label>
+        <input class="form-input" id="username" name="username" type="text" value="{{ form.get('username', '') }}" placeholder="e.g. issuer_admin" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="display_name">Full Name</label>
+        <input class="form-input" id="display_name" name="display_name" type="text" value="{{ form.get('display_name', '') }}" placeholder="e.g. Maya Patel" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="organization">Organization</label>
+        <input class="form-input" id="organization" name="organization" type="text" value="{{ form.get('organization', '') }}" placeholder="e.g. Chain Forge Academy" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="password">Password (min 8 characters)</label>
+        <input class="form-input" id="password" name="password" type="password" minlength="8" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="confirm_password">Confirm Password</label>
+        <input class="form-input" id="confirm_password" name="confirm_password" type="password" minlength="8" required>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">Create Issuer &amp; Enter Dashboard</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

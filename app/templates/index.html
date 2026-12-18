@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+
+{% block content %}
+<section class="hero">
+  <div>
+    <span class="eyebrow">Chain Forge Hackathon MVP</span>
+    <h1>Making digital certificates easier to verify and harder to fake.</h1>
+    <p class="lead">
+      ProofChain lets authorized issuers create digital certificates backed by canonical SHA-256 hashes and a hash-linked local ledger, and lets anyone verify authenticity instantly using a certificate ID or QR code.
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="{{ url_for('main.verify_page') }}">Verify a Certificate</a>
+      {% if is_authenticated %}
+        <a class="btn btn-secondary" href="{{ url_for('main.dashboard') }}">Open Issuer Dashboard</a>
+      {% elif needs_setup %}
+        <a class="btn btn-secondary" href="{{ url_for('main.setup') }}">Create Issuer Account</a>
+      {% else %}
+        <a class="btn btn-secondary" href="{{ url_for('main.login') }}">Issuer Sign In</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Instant Certificate Check</h2>
+        <p class="card-subtitle">Enter a unique ProofChain ID to verify its record.</p>
+      </div>
+    </div>
+    <form action="{{ url_for('main.verify_page') }}" method="get" id="verify-form">
+      <div class="form-group">
+        <label class="form-label" for="verify-id-input">Certificate ID</label>
+        <input
+          class="form-input mono"
+          id="verify-id-input"
+          name="id"
+          type="text"
+          placeholder="e.g. PC-A1B2-C3D4"
+          autocomplete="off"
+          required
+        >
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">Verify Authenticity</button>
+    </form>
+
+    <div class="kv-grid mt-3">
+      <div class="kv-item">
+        <div class="kv-label">Certificates Issued</div>
+        <div class="kv-value" style="font-size:1.35rem;font-weight:700;">{{ total_certificates }}</div>
+      </div>
+      <div class="kv-item">
+        <div class="kv-label">Ledger Integrity</div>
+        <div class="kv-value mt-1">
+          {% if chain_intact %}
+            <span class="badge badge-valid"><span class="badge-dot"></span>Intact</span>
+          {% else %}
+            <span class="badge badge-modified"><span class="badge-dot"></span>Tampered</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="grid-3 mt-2">
+  <div class="card-subtle">
+    <h3 class="card-title">1. Issue &amp; Hash</h3>
+    <p class="text-muted text-sm mt-1">
+      An authenticated issuer enters recipient and course details. ProofChain serializes canonical fields and computes a deterministic SHA-256 digest on the backend.
+    </p>
+  </div>
+  <div class="card-subtle">
+    <h3 class="card-title">2. Link in Sequence</h3>
+    <p class="text-muted text-sm mt-1">
+      Each record embeds the previous record's SHA-256 hash (<code class="mono">prev_hash</code>), forming a local append-only hash chain inside SQLite that flags edits or broken links.
+    </p>
+  </div>
+  <div class="card-subtle">
+    <h3 class="card-title">3. Verify via ID or QR</h3>
+    <p class="text-muted text-sm mt-1">
+      Anyone can scan a certificate's QR code or enter its ID to confirm whether the record is valid, revoked, modified, or not found — no login required.
+    </p>
+  </div>
+</section>
+
+<section class="card mt-3">
+  <div class="flex-between">
+    <div>
+      <h2 class="card-title">Honest Security Scope</h2>
+      <p class="card-subtitle">
+        ProofChain is a <strong>locally maintained hash-linked ledger</strong>, not a decentralized or public blockchain.
+      </p>
+    </div>
+    <span class="badge badge-neutral">SHA-256 + SQLite</span>
+  </div>
+  <p class="text-muted text-sm mt-2" style="margin-bottom:0;">
+    Direct edits to any certificate field or missing links immediately fail SHA-256 recomputation and chain-link checks. However, because the ledger is stored locally, someone with full write access to the database could theoretically recompute every downstream hash from a modified record onward unless hashes are periodically anchored externally or signed with asymmetric keys.
+  </p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/verify.js') }}"></script>
+{% endblock %}

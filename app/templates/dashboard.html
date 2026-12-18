@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Issuer Dashboard{% endblock %}
+
+{% block content %}
+<div class="flex-between mb-3">
+  <div>
+    <h1 style="margin:0;font-size:1.75rem;letter-spacing:-0.02em;">Issuer Dashboard</h1>
+    <p class="text-muted text-sm" style="margin:4px 0 0;">
+      Signed in as <strong>{{ current_issuer.display_name }}</strong> ({{ current_issuer.organization }})
+    </p>
+  </div>
+  <div class="flex-gap">
+    <button type="button" class="btn btn-secondary" id="audit-chain-btn">Audit Hash Chain</button>
+    <a class="btn btn-secondary" href="{{ url_for('main.verify_page') }}">Public Verifier</a>
+  </div>
+</div>
+
+<div id="audit-result-panel" class="mb-3" hidden></div>
+
+<section class="grid-4 mb-3">
+  <div class="stat-card">
+    <div class="stat-label">Total Issued</div>
+    <div class="stat-value" id="stat-total">{{ stats.total }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Valid</div>
+    <div class="stat-value success" id="stat-valid">{{ stats.valid }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Revoked</div>
+    <div class="stat-value warning" id="stat-revoked">{{ stats.revoked }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Modified</div>
+    <div class="stat-value danger" id="stat-modified">{{ stats.modified }}</div>
+  </div>
+</section>
+
+<div class="dashboard-layout">
+  <section class="card">
+    <h2 class="card-title">Issue New Certificate</h2>
+    <p class="card-subtitle mb-2">Creates a unique ID and appends a SHA-256 hash-linked record.</p>
+
+    <form id="issue-form" novalidate>
+      <div class="form-group">
+        <label class="form-label" for="recipient_name">Recipient Name</label>
+        <input class="form-input" id="recipient_name" name="recipient_name" type="text" placeholder="e.g. Aarav Mehta" required maxlength="120">
+        <span class="field-error" data-field="recipient_name"></span>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="course_title">Course / Achievement</label>
+        <input class="form-input" id="course_title" name="course_title" type="text" placeholder="e.g. Applied Cryptography" required maxlength="160">
+        <span class="field-error" data-field="course_title"></span>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="issuing_org">Issuing Organization</label>
+        <input class="form-input" id="issuing_org" name="issuing_org" type="text" value="{{ default_org }}" required maxlength="120">
+        <span class="field-error" data-field="issuing_org"></span>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="issue_date">Issue Date</label>
+        <input class="form-input" id="issue_date" name="issue_date" type="date" value="{{ default_date }}" required>
+        <span class="field-error" data-field="issue_date"></span>
+      </div>
+      <button class="btn btn-primary btn-block" id="issue-submit-btn" type="submit">Issue Certificate</button>
+    </form>
+
+    <div id="issued-preview" class="mt-2" hidden></div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Issued Certificates</h2>
+        <p class="card-subtitle">Newest records appear first. Lookup by ID, recipient, course, or org.</p>
+      </div>
+      <input
+        class="form-input"
+        id="cert-search"
+        type="search"
+        placeholder="Search certificates…"
+        style="max-width:260px;"
+      >
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Certificate ID &amp; Hash</th>
+            <th>Recipient &amp; Course</th>
+            <th>Date</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="cert-table-body">
+          {% for cert in certificates %}
+            <tr>
+              <td class="mono">#{{ cert.chain_index }}</td>
+              <td>
+                <div class="mono" style="font-weight:600;color:#e8eef8;">{{ cert.certificate_id }}</div>
+                <div class="mono text-dim" style="font-size:0.75rem;" title="{{ cert.record_hash }}">{{ cert.record_hash[:10] }}…{{ cert.record_hash[-8:] }}</div>
+              </td>
+              <td>
+                <div style="font-weight:600;">{{ cert.recipient_name }}</div>
+                <div class="text-muted text-sm">{{ cert.course_title }}</div>
+              </td>
+              <td class="text-sm text-muted">{{ cert.issue_date }}</td>
+              <td>
+                <span class="badge badge-{{ cert.status }}"><span class="badge-dot"></span>{{ cert.status }}</span>
+              </td>
+              <td>
+                <div class="flex-gap">
+                  <a class="btn btn-secondary btn-sm" href="{{ url_for('main.certificate_view', cert_id=cert.certificate_id) }}">View</a>
+                  <a class="btn btn-secondary btn-sm" href="{{ url_for('main.verify_page', cert_id=cert.certificate_id) }}">Verify</a>
+                  {% if cert.status == 'valid' %}
+                    <button type="button" class="btn btn-danger btn-sm" data-revoke-id="{{ cert.certificate_id }}">Revoke</button>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p id="cert-empty-state" class="text-muted text-sm mt-2" {% if certificates %}hidden{% endif %}>
+      No certificates found. Issue your first certificate using the form on the left.
+    </p>
+  </section>
+</div>
+
+<div class="modal-backdrop" id="revoke-modal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="revoke-modal-title">
+    <h3 class="card-title" id="revoke-modal-title">Revoke Certificate</h3>
+    <p class="text-muted text-sm mt-1">
+      Revoking <strong class="mono" id="revoke-cert-id-label"></strong> records a separate revocation entry so the original hash-linked certificate stays immutable.
+    </p>
+    <form id="revoke-form" class="mt-2">
+      <input type="hidden" id="revoke-cert-id">
+      <div class="form-group">
+        <label class="form-label" for="revoke-reason">Reason for Revocation</label>
+        <input class="form-input" id="revoke-reason" type="text" placeholder="e.g. Issued in error or superseded" maxlength="240" required>
+      </div>
+      <div class="flex-gap" style="justify-content:flex-end;">
+        <button type="button" class="btn btn-secondary btn-sm" id="revoke-cancel-btn">Cancel</button>
+        <button type="submit" class="btn btn-danger btn-sm">Confirm Revocation</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}
