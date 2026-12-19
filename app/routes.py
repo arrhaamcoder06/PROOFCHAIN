@@ -177,7 +177,7 @@ def _build_verification_result(conn: sqlite3.Connection, cert_id: str) -> dict[s
 
 
 def _issue_certificate_record(
-    conn: sqlite3.Connection,
+    conn: Any,
     *,
     recipient_name: str,
     course_title: str,
@@ -186,63 +186,67 @@ def _issue_certificate_record(
     issuer_username: str,
 ) -> dict[str, Any]:
     """Append a new hash-linked certificate inside an immediate SQLite transaction."""
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        latest = conn.execute(
-            "SELECT chain_index, record_hash FROM certificates ORDER BY chain_index DESC LIMIT 1"
-        ).fetchone()
-        if latest is None:
-            chain_index = 1
-            prev_hash = GENESIS_HASH
-        else:
-            chain_index = int(latest["chain_index"]) + 1
-            prev_hash = str(latest["record_hash"])
+    for attempt in range(3):
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            latest = conn.execute(
+                "SELECT chain_index, record_hash FROM certificates ORDER BY chain_index DESC LIMIT 1"
+            ).fetchone()
+            if latest is None:
+                chain_index = 1
+                prev_hash = GENESIS_HASH
+            else:
+                chain_index = int(latest["chain_index"]) + 1
+                prev_hash = str(latest["record_hash"])
 
-        cert_id = generate_certificate_id()
-        while conn.execute(
-            "SELECT 1 FROM certificates WHERE certificate_id = ?", (cert_id,)
-        ).fetchone():
             cert_id = generate_certificate_id()
+            while conn.execute(
+                "SELECT 1 FROM certificates WHERE certificate_id = ?", (cert_id,)
+            ).fetchone():
+                cert_id = generate_certificate_id()
 
-        record = {
-            "chain_index": chain_index,
-            "certificate_id": cert_id,
-            "recipient_name": recipient_name,
-            "course_title": course_title,
-            "issuing_org": issuing_org,
-            "issue_date": issue_date,
-            "issued_at": _utc_now_iso(),
-            "issuer_username": issuer_username,
-            "prev_hash": prev_hash,
-        }
-        record["record_hash"] = compute_record_hash(record)
+            record = {
+                "chain_index": chain_index,
+                "certificate_id": cert_id,
+                "recipient_name": recipient_name,
+                "course_title": course_title,
+                "issuing_org": issuing_org,
+                "issue_date": issue_date,
+                "issued_at": _utc_now_iso(),
+                "issuer_username": issuer_username,
+                "prev_hash": prev_hash,
+            }
+            record["record_hash"] = compute_record_hash(record)
 
-        conn.execute(
-            """
-            INSERT INTO certificates (
-                chain_index, certificate_id, recipient_name, course_title,
-                issuing_org, issue_date, issued_at, issuer_username,
-                prev_hash, record_hash
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                record["chain_index"],
-                record["certificate_id"],
-                record["recipient_name"],
-                record["course_title"],
-                record["issuing_org"],
-                record["issue_date"],
-                record["issued_at"],
-                record["issuer_username"],
-                record["prev_hash"],
-                record["record_hash"],
-            ),
-        )
-        conn.commit()
-        return record
-    except Exception:
-        conn.rollback()
-        raise
+            conn.execute(
+                """
+                INSERT INTO certificates (
+                    chain_index, certificate_id, recipient_name, course_title,
+                    issuing_org, issue_date, issued_at, issuer_username,
+                    prev_hash, record_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    record["chain_index"],
+                    record["certificate_id"],
+                    record["recipient_name"],
+                    record["course_title"],
+                    record["issuing_org"],
+                    record["issue_date"],
+                    record["issued_at"],
+                    record["issuer_username"],
+                    record["prev_hash"],
+                    record["record_hash"],
+                ),
+            )
+            conn.commit()
+            return record
+        except Exception as exc:
+            conn.rollback()
+            if "chain_index" in str(exc) and attempt < 2:
+                continue
+            raise
+    raise RuntimeError("Failed to issue certificate after retries.")
 
 
 @bp.app_context_processor

@@ -1,5 +1,6 @@
 # Virtual environments
 .venv/
+.venv-workers/
 venv/
 
 # Python caches & bytecode
@@ -23,8 +24,14 @@ instance/
 # Environment & secrets
 .env
 .env.*
+.dev.vars
 .secret_key
 *.key
+
+# Cloudflare Workers / Wrangler local state
+.wrangler/
+python_modules/
+node_modules/
 
 # Logs & OS/editor files
 *.log

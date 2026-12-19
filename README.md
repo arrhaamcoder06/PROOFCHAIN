@@ -8,7 +8,8 @@
 
 > **Project description (GitHub):** A lightweight Python/Flask digital certificate issuing and verification platform featuring canonical SHA-256 hashing, a local hash-linked SQLite ledger, QR-code verification, tamper detection, and a printable landscape A4 Certificate of Achievement.
 
-**Repository:** https://github.com/arrhaamcoder06/PROOFCHAIN
+**Repository:** https://github.com/arrhaamcoder06/PROOFCHAIN  
+**Live Deployment (Cloudflare Workers + D1):** https://proofchain.arrhaamjain.workers.dev
 
 **Keywords / Topics:** `python`, `flask`, `sqlite`, `sha256`, `hash-chain`, `digital-certificates`, `certificate-verification`, `qr-code`, `tamper-detection`, `hackathon`, `security`
 
@@ -160,6 +161,29 @@ The suite covers canonical hashing determinism, chain verification, authenticati
 - **Local hash-linked ledger (not a decentralized blockchain):** ProofChain stores its ledger in a single local SQLite database. It does **not** use a public blockchain, peer-to-peer network, or multi-node consensus.
 - **Full-DB write threat model:** ProofChain reliably detects accidental corruption and naive edits or deletions in SQLite. However, someone with full write access to the database file could theoretically alter a record *and* recompute every subsequent `record_hash` and `prev_hash` from that record onward. Production systems needing stronger guarantees should pair hash chaining with asymmetric digital signatures (e.g., Ed25519) and periodic external anchoring of the head hash.
 - **Local development server & cookies:** `run.py` uses Flask's built-in development server over HTTP (`127.0.0.1:5000`), and `SESSION_COOKIE_SECURE` is not enabled by default so local sessions work without TLS. Use a production WSGI server behind HTTPS and enable secure cookies before any public deployment.
+
+---
+
+## Deploying to Cloudflare Workers + D1 (Free Tier)
+
+ProofChain runs on **Cloudflare Python Workers** using `workers.wsgi` and **Cloudflare D1** (`app/d1.py` + `migrations/0001_initial.sql`), configured via [`wrangler.jsonc`](wrangler.jsonc), [`pyproject.toml`](pyproject.toml), and [`app/worker.py`](app/worker.py).
+
+```powershell
+# 1. Apply D1 schema migration
+npx wrangler d1 migrations apply proofchain-db --remote
+
+# 2. Set a production session secret
+npx wrangler secret put PROOFCHAIN_SECRET_KEY
+
+# 3. Deploy the Python Worker
+uvx --from workers-py pywrangler deploy
+```
+
+For local Workers emulation:
+```powershell
+npx wrangler d1 migrations apply proofchain-db --local
+uvx --from workers-py pywrangler dev --port 8787
+```
 
 ---
 

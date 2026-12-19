@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "proofchain",
+  "main": "app/worker.py",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": ["python_workers"],
+  "rules": [
+    {
+      "type": "Text",
+      "globs": ["**/*.css", "**/*.js"],
+      "fallthrough": true
+    },
+    {
+      "type": "Data",
+      "globs": ["**/*.png"],
+      "fallthrough": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "proofchain-db",
+      "database_id": "db4cb183-ba03-462f-87ae-c19445ecbb28",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

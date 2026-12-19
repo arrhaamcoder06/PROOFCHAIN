@@ -1,0 +1,17 @@
+[project]
+name = "proofchain"
+version = "0.1.0"
+description = "Digital certificate issuance and tamper-evident verification using SHA-256 hash-linked records."
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.0.0",
+    "qrcode>=7.4.2",
+    "pillow>=10.0.0",
+]
+
+[dependency-groups]
+dev = [
+    "workers-py",
+    "workers-runtime-sdk",
+    "pytest>=8.0.0",
+]

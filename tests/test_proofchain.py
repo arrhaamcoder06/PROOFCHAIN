@@ -314,3 +314,108 @@ def test_healthz_and_production_env_configuration(monkeypatch, tmp_path: Path, c
     assert custom_db.exists()
 
 
+def test_d1_connection_adapter_end_to_end(tmp_path: Path):
+    """Verify D1Connection bridges Flask queries to a D1-style prepare/bind/all/run API."""
+    from types import SimpleNamespace
+
+    from app.d1 import D1Connection
+
+    backing = sqlite3.connect(":memory:")
+    backing.row_factory = sqlite3.Row
+    migrations_sql = (
+        Path(__file__).resolve().parent.parent / "migrations" / "0001_initial.sql"
+    ).read_text(encoding="utf-8")
+    backing.executescript(migrations_sql)
+
+    class FakeD1Statement:
+        def __init__(self, sql: str, params=()):
+            self.sql = sql
+            self.params = params
+
+        def bind(self, *params):
+            return FakeD1Statement(self.sql, params)
+
+        async def all(self):
+            rows = [dict(r) for r in backing.execute(self.sql, self.params).fetchall()]
+            return SimpleNamespace(results=rows)
+
+        async def run(self):
+            backing.execute(self.sql, self.params)
+            backing.commit()
+            return SimpleNamespace(success=True)
+
+    class FakeD1Binding:
+        def prepare(self, sql: str):
+            return FakeD1Statement(sql)
+
+    async def fake_run_sync(coro):
+        return await coro
+
+    import asyncio
+
+    def sync_runner(coro):
+        return asyncio.run(fake_run_sync(coro))
+
+    fake_binding = FakeD1Binding()
+    d1_app = create_app(
+        {
+            "TESTING": True,
+            "USE_D1": True,
+            "DATABASE": str(tmp_path / "unused.db"),
+            "SECRET_KEY": "d1-test-secret",
+            "SESSION_COOKIE_SECURE": False,
+        }
+    )
+
+    @d1_app.before_request
+    def inject_fake_d1():
+        from flask import request
+
+        request.environ["workers.env"] = SimpleNamespace(
+            DB=fake_binding,
+            PROOFCHAIN_SECRET_KEY="d1-test-secret",
+        )
+
+    # Patch D1Connection's default run_sync during this test
+    from app import db as db_mod
+
+    orig_d1 = db_mod.D1Connection
+    db_mod.D1Connection = lambda binding: orig_d1(binding, run_sync_fn=sync_runner)
+    try:
+        d1_client = d1_app.test_client()
+        assert d1_client.get("/healthz").status_code == 200
+        csrf = _setup_and_login_issuer(d1_client, username="d1issuer")
+        issued = _issue_sample(d1_client, csrf, "D1 Recipient", "D1 Course")
+        assert issued.status_code == 201
+        cert = issued.get_json()["certificate"]
+        ver = d1_client.get(f"/api/verify/{cert['certificate_id']}")
+        assert ver.status_code == 200
+        assert ver.get_json()["status"] == "valid"
+
+        rev = d1_client.post(
+            f"/api/certificates/{cert['certificate_id']}/revoke",
+            json={"reason": "D1 test revoke"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        assert rev.status_code == 200
+        assert d1_client.get("/api/chain/verify").get_json()["intact"] is True
+    finally:
+        db_mod.D1Connection = orig_d1
+        backing.close()
+
+
+def test_pure_python_pbkdf2_fallback(monkeypatch):
+    """Ensure password hashing works in Pyodide/Workers where hashlib.pbkdf2_hmac is absent."""
+    import hashlib
+
+    from app.auth import hash_password, verify_password
+
+    monkeypatch.delattr(hashlib, "pbkdf2_hmac", raising=False)
+    hashed = hash_password("WorkerSafePass123!")
+    assert hashed.startswith("pbkdf2:sha256:20000$")
+    assert verify_password(hashed, "WorkerSafePass123!") is True
+    assert verify_password(hashed, "WrongPassword") is False
+
+
+
+

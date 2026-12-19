@@ -5,9 +5,10 @@ from __future__ import annotations
 import logging
 import os
 import secrets
+import sys
 from pathlib import Path
 
-from flask import Flask
+from flask import Flask, current_app, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .db import close_db, init_db
@@ -40,6 +41,11 @@ def create_app(test_config: dict | None = None) -> Flask:
     instance_path = Path(app.instance_path)
 
     is_render = _is_truthy(os.environ.get("RENDER"))
+    in_worker = (
+        "workers" in sys.modules
+        or _is_truthy(os.environ.get("PROOFCHAIN_USE_D1"))
+        or bool(test_config and test_config.get("USE_D1"))
+    )
     db_path = (
         os.environ.get("PROOFCHAIN_DATABASE_PATH", "").strip()
         or str(instance_path / "proofchain.db")
@@ -47,15 +53,22 @@ def create_app(test_config: dict | None = None) -> Flask:
     secure_cookies = (
         _is_truthy(os.environ.get("PROOFCHAIN_SESSION_COOKIE_SECURE"))
         or is_render
+        or in_worker
     )
     trust_proxy = (
         _is_truthy(os.environ.get("PROOFCHAIN_TRUST_PROXY"))
         or is_render
     )
 
+    secret_key = (
+        os.environ.get("PROOFCHAIN_SECRET_KEY", "").strip()
+        or (None if in_worker else _load_or_create_secret_key(instance_path))
+    )
+
     app.config.from_mapping(
-        SECRET_KEY=_load_or_create_secret_key(instance_path),
+        SECRET_KEY=secret_key,
         DATABASE=db_path,
+        USE_D1=in_worker,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=secure_cookies,
@@ -78,7 +91,26 @@ def create_app(test_config: dict | None = None) -> Flask:
     if trust_proxy:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)  # type: ignore[method-assign]
 
-    init_db(app)
+    if not app.config.get("USE_D1"):
+        init_db(app)
+
+    @app.before_request
+    def bind_worker_env():
+        workers_env = request.environ.get("workers.env")
+        if workers_env is not None:
+            worker_secret = getattr(workers_env, "PROOFCHAIN_SECRET_KEY", None)
+            if worker_secret:
+                if current_app.config.get("SECRET_KEY") != worker_secret:
+                    current_app.config["SECRET_KEY"] = str(worker_secret)
+            elif not current_app.config.get("SECRET_KEY"):
+                # Dev fallback only (in production PROOFCHAIN_SECRET_KEY must be set via wrangler secret)
+                current_app.config["SECRET_KEY"] = secrets.token_hex(32)
+            # Allow local HTTP testing under `pywrangler dev` while keeping HTTPS cookies in prod.
+            if request.scheme == "http" and current_app.config.get("SESSION_COOKIE_SECURE"):
+                current_app.config["SESSION_COOKIE_SECURE"] = False
+            elif request.scheme == "https" and not current_app.config.get("SESSION_COOKIE_SECURE"):
+                current_app.config["SESSION_COOKIE_SECURE"] = True
+
     app.teardown_appcontext(close_db)
     app.register_blueprint(bp)
 

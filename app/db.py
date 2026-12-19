@@ -6,7 +6,9 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, current_app, g
+from flask import Flask, current_app, g, has_request_context, request
+
+from .d1 import D1Connection
 
 
 SCHEMA_SQL = """
@@ -49,9 +51,16 @@ CREATE INDEX IF NOT EXISTS idx_certificates_certificate_id
 """
 
 
-def get_db() -> sqlite3.Connection:
-    """Return a per-request SQLite connection with row factory enabled."""
+def get_db() -> Any:
+    """Return a per-request database connection (Cloudflare D1 or local SQLite)."""
     if "db" not in g:
+        if has_request_context():
+            workers_env = request.environ.get("workers.env")
+            d1_binding = getattr(workers_env, "DB", None) if workers_env is not None else None
+            if d1_binding is not None:
+                g.db = D1Connection(d1_binding)
+                return g.db
+
         db_path = Path(current_app.config["DATABASE"])
         db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(db_path))
